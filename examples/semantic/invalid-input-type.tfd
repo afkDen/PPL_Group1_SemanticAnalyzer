@@ -1,0 +1,4 @@
+pub fn main() -> List[Text] {
+    input bad_port: Int from stdin;
+    ["ok"]
+}

@@ -1,0 +1,4 @@
+pub fn main() -> List[Text] {
+    let branch_mismatch = if 123 { "one" } else { "two" };
+    [branch_mismatch]
+}

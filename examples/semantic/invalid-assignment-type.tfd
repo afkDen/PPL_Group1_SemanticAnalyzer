@@ -1,0 +1,13 @@
+machine BrokenWriter(delta: Int) yields Int rejects Text {
+    state count: Int = 0;
+    next count = "invalid_text";
+    emit next.count;
+}
+
+pub fn main() -> List[Text] {
+    let outcome = match step(BrokenWriter(), 1) {
+        Decision::Accept(m, _) => { int_text(m.count) },
+        Decision::Reject(_, msg) => { msg }
+    };
+    [outcome]
+}

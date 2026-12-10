@@ -1,0 +1,13 @@
+fn bad_one(x: Text) -> Int {
+    x + 1
+}
+
+fn bad_two(flag: Int) -> Text {
+    if flag { 10 } else { "ten" }
+}
+
+pub fn main() -> List[Text] {
+    output 123 to stdout;
+    let a: Int = "wrong";
+    [bad_two(a), int_text(bad_one("hi"))]
+}

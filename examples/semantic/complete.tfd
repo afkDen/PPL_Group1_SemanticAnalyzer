@@ -1,0 +1,47 @@
+import "./models/metrics.tfd" as metrics;
+
+enum GradeTier {
+    Low,
+    High(Int)
+}
+
+machine Pipeline(step_val: Int) yields Int rejects Text {
+    state base: Int = 10;
+    state adjusted: Int = 0;
+    next base = base + step_val;
+    next adjusted = next.base * 2;
+    guard next.adjusted > 0 else "non-positive adjusted state";
+    emit next.adjusted;
+}
+
+fn classify(score: Int) -> GradeTier {
+    if score >= 25 {
+        GradeTier::High(score)
+    } else {
+        GradeTier::Low
+    }
+}
+
+pub fn main() -> List[Text] {
+    input visitor: Text from stdin;
+    let factor: Int = 3;
+    let scaled: Int = metrics::scale(5, factor);
+    let summary = metrics::MetricSummary(label: visitor, total: scaled);
+    let tier_label = match classify(summary.total) {
+        GradeTier::High(n) => { "high:" ++ int_text(n) },
+        GradeTier::Low => { "low" }
+    };
+    let grid: List[Int] = for row in [1, 2] {
+        row + summary.total
+    };
+    let outcome = match step(Pipeline(), 4) {
+        Decision::Accept(machine_after, emitted) => {
+            int_text(machine_after.adjusted) ++ ":" ++ int_text(len(emitted))
+        },
+        Decision::Reject(_machine_prev, reason) => { reason }
+    };
+    output "=== Ternfold Semantic Analyzer ===" to stdout;
+    output visitor to stdout;
+    output summary.label ++ " -> " ++ tier_label ++ " / " ++ outcome to stdout;
+    [int_text(len(grid)), outcome]
+}

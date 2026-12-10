@@ -1,0 +1,5 @@
+pub fn main() -> List[Text] {
+    let dup: Int = 1;
+    let dup: Int = 2;
+    [int_text(dup)]
+}

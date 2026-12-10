@@ -1,0 +1,4 @@
+pub fn main() -> List[Text] {
+    let ok = if missing_flag { "yes" } else { "no" };
+    [ok]
+}

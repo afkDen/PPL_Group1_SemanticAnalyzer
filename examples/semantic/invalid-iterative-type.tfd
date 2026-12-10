@@ -1,0 +1,4 @@
+pub fn main() -> List[Text] {
+    let bad_loop = for item in 99 { item + 1 };
+    bad_loop
+}

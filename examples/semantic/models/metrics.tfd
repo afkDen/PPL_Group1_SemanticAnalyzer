@@ -1,0 +1,8 @@
+pub record MetricSummary {
+    label: Text,
+    total: Int
+}
+
+pub fn scale(value: Int, factor: Int) -> Int {
+    value * factor
+}

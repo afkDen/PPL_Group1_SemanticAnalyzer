@@ -1,0 +1,4 @@
+pub fn main() -> List[Text] {
+    let copy_missing = undeclared_rhs;
+    [int_text(copy_missing)]
+}

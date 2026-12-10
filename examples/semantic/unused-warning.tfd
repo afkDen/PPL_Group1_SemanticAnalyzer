@@ -1,0 +1,13 @@
+fn compute(used_param: Int, unused_param: Int, _ignored_param: Int) -> Int {
+    let used_local: Int = used_param + 1;
+    let unused_local: Int = 99;
+    let _ignored_local: Int = 7;
+    used_local
+}
+
+pub fn main() -> List[Text] {
+    input unused_input: Text from stdin;
+    let result = compute(4, 5, 6);
+    output int_text(result) to stdout;
+    []
+}

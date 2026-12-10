@@ -1,0 +1,14 @@
+machine Cyclic(delta: Int) yields Int rejects Text {
+    state a: Int = 0;
+    state b: Int = 0;
+    next a = next.b + delta;
+    next b = next.a + 1;
+    emit next.a;
+}
+
+pub fn main() -> List[Text] {
+    match step(Cyclic(), 1) {
+        Decision::Accept(_m, _v) => { ["ok"] },
+        Decision::Reject(_m, r) => { [r] }
+    }
+}

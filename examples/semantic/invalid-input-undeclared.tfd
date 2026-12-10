@@ -1,0 +1,5 @@
+pub fn main() -> List[Text] {
+    input bad_ref: MissingInputType from stdin;
+    output bad_ref to stdout;
+    []
+}

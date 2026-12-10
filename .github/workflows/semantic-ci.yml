@@ -1,0 +1,236 @@
+name: Semantic Analyzer CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['semantic-submission-*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+  UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+
+jobs:
+  linux-ubuntu:
+    name: Ubuntu 24.04 C17 Semantic Check, Sanitizers & Demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check environment
+        shell: bash
+        run: sh scripts/build.sh environment
+
+      - name: Run semantic analyzer C17 check suite
+        shell: bash
+        run: sh scripts/build.sh semantic-check
+
+      - name: Run semantic analyzer ASan and UBSan suite
+        shell: bash
+        run: sh scripts/build.sh semantic-sanitize
+
+      - name: Run POSIX semantic demo
+        shell: bash
+        run: |
+          set -eu
+          sh scripts/run-semantic-demo.sh examples/semantic/complete.tfd demo-output examples/semantic
+          grep -q 'Edge: next.base -> adjusted' demo-output/semantic-trace.txt
+          grep -q 'IDENTIFIER/unbound' 'demo-output/Semantic Symbol Table.txt'
+
+  windows-x64:
+    name: Windows x64 Full Build, Sanitizers, Demo & Source/Win64 Packages
+    runs-on: windows-2025
+    timeout-minutes: 35
+    outputs:
+      source_sha256: ${{ steps.pkg.outputs.source_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install pinned LLVM-MinGW toolchain
+        shell: pwsh
+        run: |
+          $cc = ./scripts/windows-toolchain.ps1
+          "TF_CI_CC=$cc" >> $env:GITHUB_ENV
+
+      - name: Check environment
+        shell: pwsh
+        run: ./scripts/build.ps1 environment -Compiler $env:TF_CI_CC
+
+      - name: Build and run strict C17 suite
+        shell: pwsh
+        run: ./scripts/build.ps1 check -Compiler $env:TF_CI_CC
+
+      - name: Run ASan and UBSan suite
+        shell: pwsh
+        run: ./scripts/build.ps1 sanitize -Compiler $env:TF_CI_CC
+
+      - name: Run one-command semantic demo
+        shell: pwsh
+        run: ./scripts/run-semantic-demo.ps1 -Compiler $env:TF_CI_CC -IncludeInvalid -TraceTokens
+
+      - name: Build and verify fresh-extraction Source and Windows x64 ZIPs
+        id: pkg
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'semantic-dist'
+          ./scripts/package-semantic-analyzer.ps1 -Tag semantic-submission-2026-12-11 -Compiler $env:TF_CI_CC -OutDir $dir
+          $rel = Join-Path $dir 'semantic-submission-2026-12-11'
+          ./scripts/verify-semantic-packages.ps1 -ReleaseDir $rel -Compiler $env:TF_CI_CC -TempRoot (Join-Path $env:RUNNER_TEMP 'fresh-verify')
+          $srcHash = ((Get-Content -LiteralPath (Join-Path $rel 'Ternfold_Semantic_Analyzer_Source_2026-12-11.zip.sha256')).Trim() -split '\s+')[0].ToLowerInvariant()
+          "source_sha256=$srcHash" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semantic-source-package
+          path: |
+            ${{ runner.temp }}/semantic-dist/semantic-submission-2026-12-11/Ternfold_Semantic_Analyzer_Source_2026-12-11.zip
+            ${{ runner.temp }}/semantic-dist/semantic-submission-2026-12-11/Ternfold_Semantic_Analyzer_Source_2026-12-11.zip.sha256
+            ${{ runner.temp }}/semantic-dist/semantic-submission-2026-12-11/Ternfold_Semantic_Analyzer_Source_2026-12-11.zip.manifest.json
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semantic-windows-package
+          path: |
+            ${{ runner.temp }}/semantic-dist/semantic-submission-2026-12-11/Ternfold_Semantic_Analyzer_Windows_x64_2026-12-11.zip
+            ${{ runner.temp }}/semantic-dist/semantic-submission-2026-12-11/Ternfold_Semantic_Analyzer_Windows_x64_2026-12-11.zip.sha256
+            ${{ runner.temp }}/semantic-dist/semantic-submission-2026-12-11/Ternfold_Semantic_Analyzer_Windows_x64_2026-12-11.zip.manifest.json
+          if-no-files-found: error
+
+  macos-payloads:
+    name: Build & Verify macOS Payload (${{ matrix.target }})
+    needs: windows-x64
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-source-package
+          path: ${{ runner.temp }}/srcpkg
+
+      - name: Build and verify native Mach-O payload (${{ matrix.target }})
+        shell: bash
+        env:
+          SOURCE_SHA256: ${{ needs.windows-x64.outputs.source_sha256 }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          payload="$RUNNER_TEMP/$TARGET-payload"
+          sh scripts/package-mac-payload.sh \
+            "$RUNNER_TEMP/srcpkg/Ternfold_Semantic_Analyzer_Source_2026-12-11.zip" \
+            "$payload" \
+            "$SOURCE_SHA256"
+          (cd "$payload" && zip -q -r "$RUNNER_TEMP/$TARGET.zip" .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semantic-${{ matrix.target }}-payload
+          path: ${{ runner.temp }}/${{ matrix.target }}.zip
+          if-no-files-found: error
+
+  assemble-all-in-one:
+    name: Assemble Cross-Platform All-In-One ZIP
+    needs: [windows-x64, macos-payloads]
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-windows-package
+          path: ${{ runner.temp }}/win
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-macos-arm64-payload
+          path: ${{ runner.temp }}/arm
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-macos-x64-payload
+          path: ${{ runner.temp }}/x64
+
+      - name: Assemble unified All-In-One archive
+        shell: bash
+        env:
+          SOURCE_SHA256: ${{ needs.windows-x64.outputs.source_sha256 }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/allinone"
+          sh scripts/assemble-all-in-one.sh \
+            "$RUNNER_TEMP/win/Ternfold_Semantic_Analyzer_Windows_x64_2026-12-11.zip" \
+            "$RUNNER_TEMP/arm/macos-arm64.zip" \
+            "$RUNNER_TEMP/x64/macos-x64.zip" \
+            "$RUNNER_TEMP/allinone/Ternfold_Semantic_Analyzer_All_In_One_2026-12-11.zip" \
+            "$SOURCE_SHA256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semantic-all-in-one-package
+          path: ${{ runner.temp }}/allinone/*
+          if-no-files-found: error
+
+  verify-all-in-one:
+    name: Fresh-Extraction Verification (${{ matrix.os }})
+    needs: [windows-x64, assemble-all-in-one]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-all-in-one-package
+          path: ${{ runner.temp }}/allinone
+
+      - name: Verify All-In-One ZIP on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SOURCE_SHA256: ${{ needs.windows-x64.outputs.source_sha256 }}
+        run: |
+          ./scripts/verify-all-in-one-windows.ps1 `
+            -Zip (Join-Path $env:RUNNER_TEMP 'allinone/Ternfold_Semantic_Analyzer_All_In_One_2026-12-11.zip') `
+            -SourceSha256 $env:SOURCE_SHA256 `
+            -TempRoot (Join-Path $env:RUNNER_TEMP 'allinone-win-verify')
+
+      - name: Verify All-In-One ZIP on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          SOURCE_SHA256: ${{ needs.windows-x64.outputs.source_sha256 }}
+        run: |
+          sh scripts/verify-all-in-one-mac.sh \
+            "$RUNNER_TEMP/allinone/Ternfold_Semantic_Analyzer_All_In_One_2026-12-11.zip" \
+            "$RUNNER_TEMP/allinone-mac-verify" \
+            "$SOURCE_SHA256"

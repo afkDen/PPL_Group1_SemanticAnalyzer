@@ -1,0 +1,7 @@
+fn declared_missing() -> Int {
+    missing_declared_symbol
+}
+
+pub fn main() -> List[Text] {
+    [int_text(declared_missing())]
+}

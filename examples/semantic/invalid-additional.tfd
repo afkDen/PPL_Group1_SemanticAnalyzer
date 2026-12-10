@@ -1,0 +1,11 @@
+enum Choice {
+    First(Int),
+    Second(Text)
+}
+
+pub fn main() -> List[Text] {
+    let non_ex = match Choice::First(1) {
+        Choice::First(n) => { int_text(n) }
+    };
+    [non_ex]
+}
