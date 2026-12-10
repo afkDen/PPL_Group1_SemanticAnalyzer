@@ -23,9 +23,9 @@ if not exist demo-output\symbol-table.json goto :lex_failed
 "%~dp0bin\windows-x64\ternfold.exe" parse-table demo-output\symbol-table.json --tree > demo-output\ast-tree.txt 2> demo-output\ast-diagnostics.txt
 
 echo === Step 2: Semantic Analysis (check-table from symbol-table.json) ===
-"%~dp0bin\windows-x64\ternfold.exe" check-table demo-output\symbol-table.json --root "%CUSTOM_DIR%" --semantic-table demo-output --semantic-json demo-output\semantic-symbol-table.json --trace-tokens --trace-semantic > demo-output\semantic-trace.txt 2> demo-output\token-stream-trace.txt
+"%~dp0bin\windows-x64\ternfold.exe" check-table demo-output\symbol-table.json --root "%CUSTOM_DIR%." --semantic-table demo-output --semantic-json demo-output\semantic-symbol-table.json --trace-tokens --trace-semantic > demo-output\semantic-trace.txt 2> demo-output\token-stream-trace.txt
 set "rc=%errorlevel%"
-"%~dp0bin\windows-x64\ternfold.exe" check-table demo-output\symbol-table.json --root "%CUSTOM_DIR%" --diagnostics-json > demo-output\semantic-summary.txt 2> demo-output\diagnostics.json
+"%~dp0bin\windows-x64\ternfold.exe" check-table demo-output\symbol-table.json --root "%CUSTOM_DIR%." --diagnostics-json > demo-output\semantic-summary.txt 2> demo-output\diagnostics.json
 echo Done. Outputs written to "%~dp0demo-output\"
 exit /b %rc%
 
